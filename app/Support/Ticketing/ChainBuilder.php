@@ -6,6 +6,7 @@ use App\Support\Ticketing\Handlers\BasicSupportHandler;
 use App\Support\Ticketing\Handlers\EngineeringHandler;
 use App\Support\Ticketing\Handlers\Handler;
 use App\Support\Ticketing\Handlers\ManagementHandler;
+use App\Support\Ticketing\Handlers\Middleware\SpamFilterHandler;
 use App\Support\Ticketing\Handlers\TechnicalSupportHandler;
 
 class ChainBuilder
@@ -41,6 +42,12 @@ class ChainBuilder
     public function management(): self
     {
         $this->handlers[] = new ManagementHandler();
+        return $this;
+    }
+
+    public function withSpam(array $blocklist = ['casino', 'viagra', 'lottery']): self
+    {
+        $this->handlers[] = new SpamFilterHandler($blocklist);
         return $this;
     }
 
