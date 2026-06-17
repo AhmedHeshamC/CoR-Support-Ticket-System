@@ -1,27 +1,102 @@
-*.log
-.DS_Store
+# ---------------------------------------------------------------------------
+# Environment & secrets
+# ---------------------------------------------------------------------------
 .env
-.env.backup
-.env.production
-.phpactor.json
-.phpunit.result.cache
-/.codex
-/.cursor/
-/.idea
-/.nova
-/.phpunit.cache
-/.vscode
-/.zed
-/auth.json
+.env.*
+!.env.example
+auth.json
+
+# ---------------------------------------------------------------------------
+# Laravel framework
+# ---------------------------------------------------------------------------
+/vendor
 /node_modules
-/public/build
-/public/fonts-manifest.dev.json
 /public/hot
 /public/storage
+/public/build
+/public/fonts-manifest.dev.json
+
+# Storage: keep the structure, ignore generated content
 /storage/*.key
 /storage/pail
-/vendor
+/storage/logs/*
+/storage/framework/cache/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+
+# SQLite databases (this project's default DB driver)
+*.sqlite
+*.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
+/database/*.sqlite
+/database/*.sqlite-*
+
+# ---------------------------------------------------------------------------
+# Testing & static analysis
+# ---------------------------------------------------------------------------
+/.phpunit.cache
+/.phpunit.result.cache
+.phpunit.result.cache
+.phpstan.cache
+.phpstan.result.cache
+/.psalm-cache
+/coverage
+/coverage.xml
+/coverage.html
+/pest-coverage
+/build/logs
+/test-results
+
+# ---------------------------------------------------------------------------
+# Dependency & lock artifacts (composer.lock IS committed for applications)
+# ---------------------------------------------------------------------------
+yarn-error.log
+npm-debug.log*
+.yarn/*
+.pnp.*
+
+# ---------------------------------------------------------------------------
+# Editor / IDE
+# ---------------------------------------------------------------------------
+/.idea
+/.vscode
+/.nova
+/.zed
+/.cursor
+/.codex
+/.fleet
+.phpactor.json
 _ide_helper.php
+.phpstorm.meta.php
+
+# ---------------------------------------------------------------------------
+# OS
+# ---------------------------------------------------------------------------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# ---------------------------------------------------------------------------
+# Vagrant / Docker / local infra
+# ---------------------------------------------------------------------------
 Homestead.json
 Homestead.yaml
-Thumbs.db
+/.vagrant
+/.docker
+docker-compose.override.yml
+
+# ---------------------------------------------------------------------------
+# Misc logs & backups
+# ---------------------------------------------------------------------------
+*.log
+*.cache
+*.backup
+*.swp
+*.swo
+*~
