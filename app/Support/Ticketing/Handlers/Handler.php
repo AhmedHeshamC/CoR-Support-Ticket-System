@@ -37,6 +37,16 @@ abstract class Handler
             return;
         }
 
+        // Pass: this handler declined.
+        $ticket->passedCount++;
+        if ($ticket->passedCount >= 3 && !$ticket->boosted) {
+            $previous = $ticket->priority;
+            $ticket->boostPriority();
+            $ticket->addAudit(
+                "[System] priority auto-boosted from {$previous->value} to {$ticket->priority->value} after {$ticket->passedCount} handlers"
+            );
+        }
+
         if ($this->next !== null) {
             $this->next->handle($ticket);
         } else {
