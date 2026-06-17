@@ -43,3 +43,17 @@ it('boosts at most once', function () {
     expect(count($boostLines))->toBe(1)
         ->and($t->priority)->toBe(Priority::MEDIUM); // boosted once: LOW -> MEDIUM
 });
+
+it('does not emit a boost audit when priority is already CRITICAL', function () {
+    $chain = ChainBuilder::make()->basic()->technical()->engineering()->management()->build();
+
+    // CRITICAL/BUSINESS is declined by L1, L2, L3 (3 declines -> boost attempted),
+    // but priority is already CRITICAL so boost is a no-op: no audit line, priority unchanged.
+    $t = new Ticket('T030', 'Vip', Priority::CRITICAL, Category::BUSINESS, 'VIP breach');
+    $chain->handle($t);
+
+    $boostLines = array_filter($t->auditLog, fn ($l) => str_contains($l, 'priority auto-boosted'));
+    expect(count($boostLines))->toBe(0)
+        ->and($t->priority)->toBe(Priority::CRITICAL)
+        ->and($t->status)->toBe(Status::ESCALATED); // Management handles CRITICAL
+});

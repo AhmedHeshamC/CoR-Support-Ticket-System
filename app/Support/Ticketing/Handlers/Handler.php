@@ -49,9 +49,11 @@ abstract class Handler
         if ($ticket->passedCount >= 3 && !$ticket->boosted) {
             $previous = $ticket->priority;
             $ticket->boostPriority();
-            $ticket->addAudit(
-                "[System] priority auto-boosted from {$previous->value} to {$ticket->priority->value} after {$ticket->passedCount} handlers"
-            );
+            if ($ticket->priority !== $previous) {
+                $ticket->addAudit(
+                    "[System] priority auto-boosted from {$previous->value} to {$ticket->priority->value} after {$ticket->passedCount} handlers"
+                );
+            }
         }
 
         if ($this->next !== null) {
@@ -62,6 +64,10 @@ abstract class Handler
         }
     }
 
+    /**
+     * Handler identifier derived from the class name. One instance per concrete type per chain —
+     * two instances of the same type would collide on the circular-guard visit check and stats keys.
+     */
     protected function id(): string
     {
         return preg_replace('/Handler$/', '', (new \ReflectionClass($this))->getShortName());
