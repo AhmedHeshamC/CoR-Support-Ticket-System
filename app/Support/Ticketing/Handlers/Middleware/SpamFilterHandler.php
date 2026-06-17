@@ -12,6 +12,11 @@ class SpamFilterHandler extends Handler
         private array $blocklist = ['casino', 'viagra', 'lottery'],
     ) {}
 
+    protected function countsAsDecline(): bool
+    {
+        return false;
+    }
+
     protected function process(Ticket $ticket): HandlerResult
     {
         $haystack = strtolower($ticket->description);

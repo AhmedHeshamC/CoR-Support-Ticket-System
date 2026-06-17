@@ -11,6 +11,11 @@ class DuplicateDetectorHandler extends Handler
     /** @var string[] */
     private array $seen = [];
 
+    protected function countsAsDecline(): bool
+    {
+        return false;
+    }
+
     protected function process(Ticket $ticket): HandlerResult
     {
         if (in_array($ticket->description, $this->seen, true)) {

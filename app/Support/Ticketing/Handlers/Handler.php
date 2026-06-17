@@ -45,7 +45,9 @@ abstract class Handler
         }
 
         // Pass: this handler declined.
-        $ticket->passedCount++;
+        if ($this->countsAsDecline()) {
+            $ticket->passedCount++;
+        }
         if ($ticket->passedCount >= 3 && !$ticket->boosted) {
             $previous = $ticket->priority;
             $ticket->boostPriority();
@@ -62,6 +64,16 @@ abstract class Handler
             $ticket->addAudit("[{$this->id()}] reached end of chain unhandled");
             $ticket->markEscalated();
         }
+    }
+
+    /**
+     * Whether a Pass from this handler counts as a decline for the priority-boost threshold.
+     * Advisory middleware override this to return false so transparent pass-throughs
+     * do not inflate the decline count.
+     */
+    protected function countsAsDecline(): bool
+    {
+        return true;
     }
 
     /**

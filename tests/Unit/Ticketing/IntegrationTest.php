@@ -47,3 +47,20 @@ it('boosts and escalates an unresolvable ticket through the full chain', functio
         ->and($t->priority)->toBe(Priority::HIGH)
         ->and($t->status)->toBe(Status::ESCALATED);
 });
+
+it('resolves HIGH/BUG at Engineering even with advisory middleware prepended', function () {
+    $chain = ChainBuilder::make()
+        ->withSpam()
+        ->withDuplicate()
+        ->basic()
+        ->technical()
+        ->engineering()
+        ->management()
+        ->build();
+
+    $t = new Ticket('I5', 'E', Priority::HIGH, Category::BUG, 'App crashes on login');
+    $chain->handle($t);
+
+    expect($t->status)->toBe(Status::RESOLVED)
+        ->and($t->auditLog)->toContain('[Engineering] Handling I5: App crashes on login');
+});
