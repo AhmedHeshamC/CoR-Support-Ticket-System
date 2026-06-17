@@ -1,0 +1,11 @@
+<?php
+
+namespace App\Support\Ticketing\Enums;
+
+enum Status: string
+{
+    case PENDING = 'PENDING';
+    case IN_PROGRESS = 'IN_PROGRESS';
+    case RESOLVED = 'RESOLVED';
+    case ESCALATED = 'ESCALATED';
+}
