@@ -41,12 +41,19 @@ class Ticket
 
     public function boostPriority(): void
     {
-        $this->priority = match ($this->priority) {
+        $next = match ($this->priority) {
             Priority::LOW => Priority::MEDIUM,
             Priority::MEDIUM => Priority::HIGH,
             Priority::HIGH, Priority::CRITICAL => Priority::CRITICAL,
         };
-        $this->boosted = true;
+
+        // Only flag as boosted when the priority actually changes — a CRITICAL
+        // ticket cannot be boosted further, so the once-only guard must not
+        // report a boost that never happened.
+        if ($next !== $this->priority) {
+            $this->priority = $next;
+            $this->boosted = true;
+        }
     }
 
     public function markResolved(): void

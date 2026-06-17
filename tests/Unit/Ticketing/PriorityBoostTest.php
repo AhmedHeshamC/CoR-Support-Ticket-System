@@ -55,5 +55,6 @@ it('does not emit a boost audit when priority is already CRITICAL', function () 
     $boostLines = array_filter($t->auditLog, fn ($l) => str_contains($l, 'priority auto-boosted'));
     expect(count($boostLines))->toBe(0)
         ->and($t->priority)->toBe(Priority::CRITICAL)
+        ->and($t->boosted)->toBeFalse() // no-op boost must not report boosted
         ->and($t->status)->toBe(Status::ESCALATED); // Management handles CRITICAL
 });

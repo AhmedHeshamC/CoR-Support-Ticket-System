@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Ticketing\Adapters\CacheDuplicateStore;
 use App\Support\Ticketing\ChainBuilder;
 use App\Support\Ticketing\Enums\Category;
 use App\Support\Ticketing\Enums\Priority;
 use App\Support\Ticketing\Ticket;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 class TicketRoutingController extends Controller
@@ -27,7 +29,7 @@ class TicketRoutingController extends Controller
             $builder->withSpam();
         }
         if ($request->boolean('duplicate')) {
-            $builder->withDuplicate();
+            $builder->withDuplicate(new CacheDuplicateStore(Cache::store()));
         }
         $builder->basic()->technical()->engineering()->management();
 

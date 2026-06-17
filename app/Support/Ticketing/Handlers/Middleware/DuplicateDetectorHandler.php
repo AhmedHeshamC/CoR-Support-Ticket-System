@@ -8,8 +8,9 @@ use App\Support\Ticketing\Ticket;
 
 class DuplicateDetectorHandler extends Handler
 {
-    /** @var string[] */
-    private array $seen = [];
+    public function __construct(
+        private DuplicateStore $store = new MemoryDuplicateStore(),
+    ) {}
 
     protected function countsAsDecline(): bool
     {
@@ -18,11 +19,11 @@ class DuplicateDetectorHandler extends Handler
 
     protected function process(Ticket $ticket): HandlerResult
     {
-        if (in_array($ticket->description, $this->seen, true)) {
+        if ($this->store->has($ticket->description)) {
             $ticket->flags[] = 'DUPLICATE';
             $ticket->addAudit("[{$this->id()}] duplicate detected");
         } else {
-            $this->seen[] = $ticket->description;
+            $this->store->add($ticket->description);
         }
         return HandlerResult::Pass;
     }

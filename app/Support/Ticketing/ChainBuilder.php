@@ -7,6 +7,8 @@ use App\Support\Ticketing\Handlers\EngineeringHandler;
 use App\Support\Ticketing\Handlers\Handler;
 use App\Support\Ticketing\Handlers\ManagementHandler;
 use App\Support\Ticketing\Handlers\Middleware\DuplicateDetectorHandler;
+use App\Support\Ticketing\Handlers\Middleware\DuplicateStore;
+use App\Support\Ticketing\Handlers\Middleware\MemoryDuplicateStore;
 use App\Support\Ticketing\Handlers\Middleware\SpamFilterHandler;
 use App\Support\Ticketing\Handlers\TechnicalSupportHandler;
 
@@ -52,9 +54,9 @@ class ChainBuilder
         return $this;
     }
 
-    public function withDuplicate(): self
+    public function withDuplicate(DuplicateStore $store = new MemoryDuplicateStore()): self
     {
-        $this->handlers[] = new DuplicateDetectorHandler();
+        $this->handlers[] = new DuplicateDetectorHandler($store);
         return $this;
     }
 
