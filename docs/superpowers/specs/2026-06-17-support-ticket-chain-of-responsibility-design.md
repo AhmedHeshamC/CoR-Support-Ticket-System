@@ -35,7 +35,7 @@ API and requires **no persistence, controllers, or migrations**.
 | D1 | **Language/runtime:** PHP 8.4, Laravel latest, Pest 3, SQLite as default DB driver. |
 | D2 | **Level 4 semantics:** Management is `CRITICAL`-only. It is **not** a catch-all. The base `Handler` owns end-of-chain ESCALATED when `next` is null. (Example 4, `MEDIUM/BUSINESS`, therefore falls off the chain and is marked ESCALATED by the base.) |
 | D3 | **Management handling:** when Management matches a CRITICAL ticket it sets status to **ESCALATED** (escalation is the action), not RESOLVED. All other terminal handlers set **RESOLVED**. |
-| D4 | **Priority boosting:** when a ticket passes through 3 handlers without being handled, its priority is bumped one level **in place** and the ticket continues down the remaining chain. No restart, no re-injection from the head. |
+| D4 | **Priority boosting:** when a ticket is **declined by 3 handlers** (3 `Pass` results, i.e. 3 handlers that ran `process` and chose not to handle it), its priority is bumped one level **in place**, *before being forwarded*, so only subsequent handlers see the new priority. No restart, no re-injection from the head. (Boost fires on declines, not mere visits — otherwise a handler at position 3 would see an altered priority and mishandle tickets like Example 2.) |
 | D5 | **Middleware:** advisory. Spam/Duplicate handlers log a flag and **always pass** the ticket along. They never stop the chain. |
 
 ## 4. Core types
@@ -57,7 +57,8 @@ Fields:
 - `auditLog` (list of strings) — every handler that touches the ticket appends a line
 - `flags` (list of strings) — advisory notes from middleware (e.g. `"SPAM"`, `"DUPLICATE"`)
 - `visitedHandlers` (list of handler identifiers) — used by the circular guard
-- `handlerCount` (int) — number of handlers that have run `process`; drives the boost
+- `handlerCount` (int) — number of handlers that have run `process` (visibility/statistics)
+- `passedCount` (int) — number of handlers that declined (`Pass`); **drives the boost**
 - `boosted` (bool) — guard so a ticket only boosts once
 
 Methods:
@@ -74,10 +75,10 @@ Template method `handle(Ticket $t): void`, **final** so cross-cutting logic cann
 
 1. **Circular guard:** if `$t->wasVisitedBy($this->id())` → append audit `"circular link detected at {id}"`, `markEscalated()`, return.
 2. `$t->markVisited($this->id())`; increment `$t->handlerCount`.
-3. **Priority boost:** if `handlerCount >= 3` and `!boosted` → `boostPriority()`, append audit `"priority auto-boosted to {priority}"`.
-4. `$result = $this->process($t)` — subclass logic.
-5. If `$result === Stop` → return.
-6. Else → if `next` exists, `$this->next->handle($t)`; else `$t->markEscalated()` and append audit `"reached end of chain unhandled"`.
+3. `$result = $this->process($t)` — subclass logic.
+4. If `$result === Stop` → return (this handler owned it).
+5. Else (`Pass` — this handler declined): increment `$t->passedCount`. **Priority boost:** if `passedCount >= 3` and `!boosted` → `boostPriority()`, append audit `"priority auto-boosted from {old} to {new} after {passedCount} handlers"`.
+6. If `next` exists, `$this->next->handle($t)`; else `$t->markEscalated()` and append audit `"reached end of chain unhandled"`.
 
 Members:
 - `setNext(Handler $h): Handler` — stores and **returns** `$h` for fluent chaining (`a->setNext(b)->setNext(c)`).
