@@ -65,9 +65,7 @@ class ChainBuilder
     {
         $out = [];
         foreach ($this->handlers as $handler) {
-            $out[$handler->name()] = method_exists($handler, 'processedCount')
-                ? $handler->processedCount()
-                : 0;
+            $out[$handler->name()] = $handler->processedCount();
         }
         return $out;
     }

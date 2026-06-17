@@ -8,6 +8,12 @@ use App\Support\Ticketing\Ticket;
 abstract class Handler
 {
     private ?Handler $next = null;
+    private int $processedCount = 0;
+
+    public function processedCount(): int
+    {
+        return $this->processedCount;
+    }
 
     public function setNext(Handler $handler): Handler
     {
@@ -34,6 +40,7 @@ abstract class Handler
         $result = $this->process($ticket);
 
         if ($result === HandlerResult::Stop) {
+            $this->processedCount++;
             return;
         }
 
