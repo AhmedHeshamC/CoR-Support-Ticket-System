@@ -1,58 +1,211 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Support Ticket System — Chain of Responsibility
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A demonstration of the **Chain of Responsibility** behavioral pattern, built as a
+self-contained module inside a Laravel application. Customer support tickets flow
+through an ordered chain of support levels; the first level that can handle the
+ticket does so, and the chain stops. Levels are decoupled (each knows only its
+successor) and the chain can be reconfigured at runtime.
 
-## About Laravel
+## Requirements
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- PHP 8.4+
+- Composer
+- SQLite (PHP `pdo_sqlite` / `sqlite3` extensions)
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Installation
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+The app ships configured for SQLite (`DB_CONNECTION=sqlite`).
 
-## Contributing
+## How it works
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+A `Ticket` is submitted to the **head** of a chain of `Handler` instances. The
+abstract `Handler` owns the chain template (`final handle()`):
 
-## Code of Conduct
+1. **Circular guard** — if this handler already saw the ticket, stop (ESCALATED).
+2. Record the visit.
+3. Run the handler's `process()`, which returns `HandlerResult::Stop` (handled)
+   or `HandlerResult::Pass` (declined).
+4. On `Stop`: the ticket is owned — chain halts.
+5. On `Pass`: forward to the next handler. If there is no next handler, the ticket
+   is **ESCALATED** (dead-end).
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Cross-cutting behavior lives once in the base class and applies to every handler:
+audit logging, priority auto-boost after 3 declines, per-handler statistics, and
+the circular-chain guard.
 
-## Security Vulnerabilities
+### Routing rules
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+| Level | Handler | Handles when | Result |
+|-------|---------|--------------|--------|
+| L1 | `BasicSupportHandler` | priority `LOW` + category `ACCOUNT` | RESOLVED |
+| L2 | `TechnicalSupportHandler` | priority `LOW`/`MEDIUM` + category `TECHNICAL`/`BUG` | RESOLVED |
+| L3 | `EngineeringHandler` | priority `HIGH` + category `BUG`/`TECHNICAL` | RESOLVED |
+| L4 | `ManagementHandler` | priority `CRITICAL` (any category) | **ESCALATED** |
+
+Management is **not** a catch-all — it only handles `CRITICAL` tickets. Any ticket
+that no level matches falls off the end of the chain and is marked ESCALATED by the
+base handler.
+
+### Advisory middleware
+
+Two pass-through handlers can be prepended to the chain. They never stop it
+(`process()` always returns `Pass`) and do **not** count toward the boost threshold:
+
+- **`SpamFilterHandler`** — flags descriptions containing blocklist tokens
+  (`casino`, `viagra`, `lottery`) with a `SPAM` flag.
+- **`DuplicateDetectorHandler`** — flags a description seen before with a
+  `DUPLICATE` flag. Backed by a swappable `DuplicateStore` (in-memory by default,
+  cache-backed for cross-request use).
+
+### Extensions included
+
+- **Audit trail** — every handler appends to `ticket->auditLog`.
+- **Priority boosting** — after 3 handler declines, priority bumps one level
+  (capped at CRITICAL, once only). Fires on declines, never altering a handler's
+  own decision.
+- **Circular-chain guard** — a misconfigured cycle terminates safely instead of
+  looping forever.
+- **Handler statistics** — each handler counts the tickets it owned; exposed via
+  `ChainBuilder::stats()`.
+- **Middleware** — spam + duplicate detection (above).
+
+## Usage
+
+### Artisan demo
+
+Runs the four canonical spec tickets and prints each audit trail + final status:
+
+```bash
+php artisan tickets:demo
+```
+
+### Programmatic
+
+```php
+use App\Support\Ticketing\ChainBuilder;
+use App\Support\Ticketing\Enums\Category;
+use App\Support\Ticketing\Enums\Priority;
+use App\Support\Ticketing\Ticket;
+
+$chain = ChainBuilder::make()
+    ->basic()
+    ->technical(offHours: false)   // pass true to skip L2 (dynamic reconfig)
+    ->engineering()
+    ->management()
+    ->build();
+
+$ticket = new Ticket('T002', 'Bob', Priority::HIGH, Category::BUG, 'App crashes on login');
+$chain->handle($ticket);
+
+echo $ticket->status->value;        // RESOLVED
+print_r($ticket->auditLog);
+```
+
+### HTTP API
+
+`POST /api/tickets/route` runs a ticket through the chain and returns the result
+as JSON.
+
+```bash
+php artisan serve
+curl -s -X POST http://127.0.0.1:8000/api/tickets/route \
+  -H 'Accept: application/json' -H 'Content-Type: application/json' \
+  -d '{"priority":"HIGH","category":"BUG","description":"App crashes on login","id":"T002"}'
+```
+
+Request body:
+
+| Field | Required | Notes |
+|-------|----------|-------|
+| `priority` | yes | `LOW` / `MEDIUM` / `HIGH` / `CRITICAL` |
+| `category` | yes | `ACCOUNT` / `TECHNICAL` / `BUG` / `BUSINESS` |
+| `description` | yes | issue text |
+| `customer_name` | no | defaults to `API` |
+| `id` | no | auto-generated if omitted |
+
+Query params `?spam=1` and `?duplicate=1` prepend the advisory middleware. With
+`?duplicate=1` the detector uses a cache-backed store, so repeats are caught
+**across separate requests**.
+
+Response:
+
+```json
+{
+  "id": "T002",
+  "priority": "HIGH",
+  "category": "BUG",
+  "description": "App crashes on login",
+  "status": "RESOLVED",
+  "boosted": false,
+  "flags": [],
+  "audit_log": ["[BasicSupport] Cannot handle T002, passing to next...",
+                "[TechnicalSupport] Cannot handle T002, passing to next...",
+                "[Engineering] Handling T002: App crashes on login"],
+  "stats": {"BasicSupport": 0, "TechnicalSupport": 0, "Engineering": 1, "Management": 0}
+}
+```
+
+## Testing
+
+[Pest](https://pestphp.com/) is the test runner.
+
+```bash
+php artisan test
+```
+
+Coverage includes per-handler routing matrices, the four spec examples, dynamic
+chain reconfiguration, the circular guard, priority boosting, statistics,
+middleware (including cross-request duplicate detection), the demo command, and a
+full integration test.
+
+## Project structure
+
+```
+app/Support/Ticketing/
+├── Enums/
+│   ├── Priority.php
+│   ├── Category.php
+│   └── Status.php
+├── HandlerResult.php            # Pass | Stop
+├── Ticket.php                   # DTO + mutation helpers
+├── ChainBuilder.php             # fluent chain assembly + stats()
+├── Adapters/
+│   └── CacheDuplicateStore.php  # cache-backed DuplicateStore (HTTP)
+└── Handlers/
+    ├── Handler.php              # abstract base; final handle() template
+    ├── BasicSupportHandler.php
+    ├── TechnicalSupportHandler.php
+    ├── EngineeringHandler.php
+    ├── ManagementHandler.php
+    └── Middleware/
+        ├── SpamFilterHandler.php
+        ├── DuplicateDetectorHandler.php
+        ├── DuplicateStore.php        # interface
+        └── MemoryDuplicateStore.php  # default, in-process
+
+app/Http/Controllers/TicketRoutingController.php
+app/Console/Commands/TicketsDemoCommand.php
+routes/api.php
+```
+
+## Design notes
+
+- **No persistence.** Tickets are in-memory objects; the pattern is the point.
+  SQLite is the configured default DB driver for cache/sessions only.
+- **Decoupling.** Each handler knows only `setNext`/`handle`. Chain topology is
+  decided solely by `ChainBuilder`, so levels can be reordered, skipped, or
+  extended without touching handler code.
+- **One handler instance per concrete type per chain.** Handler identity is
+  derived from the class name (used by the circular guard and `stats()`), so a
+  chain must not contain two instances of the same handler type.
 
 ## License
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+MIT.
