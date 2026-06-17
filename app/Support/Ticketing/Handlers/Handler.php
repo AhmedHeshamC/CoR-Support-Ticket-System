@@ -22,6 +22,12 @@ abstract class Handler
 
     final public function handle(Ticket $ticket): void
     {
+        if ($ticket->wasVisitedBy($this->id())) {
+            $ticket->addAudit("[{$this->id()}] circular link detected, stopping");
+            $ticket->markEscalated();
+            return;
+        }
+
         $ticket->markVisited($this->id());
         $ticket->handlerCount++;
 
